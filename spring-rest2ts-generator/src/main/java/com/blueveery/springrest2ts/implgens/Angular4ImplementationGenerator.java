@@ -3,7 +3,18 @@ package com.blueveery.springrest2ts.implgens;
 import com.blueveery.springrest2ts.GenerationContext;
 import com.blueveery.springrest2ts.converters.ModuleConverter;
 import com.blueveery.springrest2ts.converters.TypeMapper;
-import com.blueveery.springrest2ts.tsmodel.*;
+import com.blueveery.springrest2ts.tsmodel.TSArray;
+import com.blueveery.springrest2ts.tsmodel.TSArrowFuncType;
+import com.blueveery.springrest2ts.tsmodel.TSClass;
+import com.blueveery.springrest2ts.tsmodel.TSComplexType;
+import com.blueveery.springrest2ts.tsmodel.TSDecorator;
+import com.blueveery.springrest2ts.tsmodel.TSField;
+import com.blueveery.springrest2ts.tsmodel.TSFunction;
+import com.blueveery.springrest2ts.tsmodel.TSMethod;
+import com.blueveery.springrest2ts.tsmodel.TSModule;
+import com.blueveery.springrest2ts.tsmodel.TSParameter;
+import com.blueveery.springrest2ts.tsmodel.TSParameterisedType;
+import com.blueveery.springrest2ts.tsmodel.TSType;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,7 +23,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 public class Angular4ImplementationGenerator implements ImplementationGenerator {
     private TSDecorator injectableDecorator;
@@ -24,9 +41,6 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
     private TSClass urlServiceClass;
     private TSClass errorHandlerServiceClass;
     private TSClass subjectClass;
-    private TSClass jsonScope;
-    private TSClass jsonScopedSerializer;
-    private TSClass jsonParser;
 
     private Set<TSField> implementationSpecificFieldsSet;
 
@@ -36,14 +50,14 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
     private final String FIELD_NAME_SUBJECT = "subject";
 
     public Angular4ImplementationGenerator(Path errorHandlingPath, Path commonsPath, Path sharedPath) {
-        TSModule angularCoreModule = new TSModule("@angular/core", null,true);
+        TSModule angularCoreModule = new TSModule("@angular/core", null, true);
         injectableDecorator = new TSDecorator("", new TSFunction("Injectable", angularCoreModule));
 
-        TSModule rxjsModule = new TSModule("rxjs", null,true);
+        TSModule rxjsModule = new TSModule("rxjs", null, true);
         observableClass = new TSClass("Observable", rxjsModule);
         subjectClass = new TSClass("Subject", rxjsModule);
 
-        TSModule angularHttpModule = new TSModule("@angular/http", null,true);
+        TSModule angularHttpModule = new TSModule("@angular/http", null, true);
         httpClass = new TSClass("Http", angularHttpModule);
         responseClass = new TSClass("Response", angularHttpModule);
         requestOptionsClass = new TSClass("RequestOptionsArgs", angularHttpModule);
@@ -54,15 +68,6 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
 
         TSModule errorHandlerServiceModule = new TSModule("default-error-handler.service", errorHandlingPath, false);
         errorHandlerServiceClass = new TSClass("DefaultErrorHandlerService", errorHandlerServiceModule);
-
-        TSModule jsonScopeModule = new TSModule("jsonScope", commonsPath, true);
-        jsonScope = new TSClass("JsonScope", jsonScopeModule);
-
-        TSModule jsonScopedSerializerModule = new TSModule("jsonScopedSerializer", commonsPath, true);
-        jsonScopedSerializer = new TSClass("JsonScopedSerializer", jsonScopedSerializerModule);
-
-        TSModule jsonParserModule = new TSModule("jsonParser", commonsPath, true);
-        jsonParser = new TSClass("JsonParser", jsonParserModule);
 
     }
 
@@ -143,7 +148,7 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
 
             writer.write("const " + requestOptionsVar + ": RequestOptionsArgs = { method: '"
                     + methodString + "'"
-                    + (isUpdateOperation ? ", body: JsonScopedSerializer.stringify( " + bodyString + ", jsonScope )" : "")
+                    + (isUpdateOperation ? ", body: JSON.stringify( " + bodyString + " )" : "")
                     + getHeaderFromRequestMapping(methodRequestMapping) + "};");
             writer.newLine();
 
@@ -215,7 +220,7 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
             return ".next(res.text() ? res.text() : null),";
         }
 
-        return ".next(res.text() ? new JsonParser().parse(res.text()) : null),";
+        return ".next(res.text() ?  JSON.parse(res.text()) : null),";
     }
 
     @Override
@@ -252,8 +257,6 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
             String methodString = methodRequestMapping.method()[0].toString();
             if ("PUT".equals(methodString) || "POST".equals(methodString)) {
                 List<TSParameter> tsParameters = new ArrayList<>();
-                TSParameter jsonScopeParameter = new TSParameter("jsonScope", jsonScope, "new JsonScope(false, [])");
-                tsParameters.add(jsonScopeParameter);
                 return tsParameters;
             }
         }
@@ -284,11 +287,8 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
             tsClass.addScopedTypeUsage(headersClass);
             tsClass.addScopedTypeUsage(urlServiceClass);
             tsClass.addScopedTypeUsage(errorHandlerServiceClass);
-            tsClass.addScopedTypeUsage(jsonScope);
-            tsClass.addScopedTypeUsage(jsonScopedSerializer);
             tsClass.addScopedTypeUsage(subjectClass);
             tsClass.addScopedTypeUsage(injectableDecorator.getTsFunction());
-            tsClass.addScopedTypeUsage(jsonParser);
         }
     }
 
@@ -306,7 +306,7 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
         createErrorHandlerService(generationContext, moduleConverter);
     }
 
-    private void createUrlService(GenerationContext generationContext, ModuleConverter moduleConverter){
+    private void createUrlService(GenerationContext generationContext, ModuleConverter moduleConverter) {
         urlServiceClass.addTsMethod(
                 new TSMethod("getBackendUrl",
                         urlServiceClass,
@@ -329,7 +329,7 @@ public class Angular4ImplementationGenerator implements ImplementationGenerator 
         moduleConverter.getTsModules().add(module);
     }
 
-    private void createErrorHandlerService(GenerationContext generationContext, ModuleConverter moduleConverter){
+    private void createErrorHandlerService(GenerationContext generationContext, ModuleConverter moduleConverter) {
 
         TSModule httpModule = new TSModule("@angular/http", null, true);
         TSClass responseClass = new TSClass("Response", httpModule);
